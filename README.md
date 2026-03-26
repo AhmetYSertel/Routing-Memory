@@ -171,8 +171,8 @@ pytest tests/ -v
 If you use RM in your research, please cite the HGA paper:
 
 ```bibtex
-@article{sertel2026hga,
-  title={Hybrid Governance Architecture: Structured Memory and Adaptive Routing for LLM Agents},
+@article{sertel2026rm,
+  title={Routing Memory: A Vector-Quantization-Based Retrieval Primitive},
   author={Sertel, Ahmet Yigit},
   year={2026}
 }
