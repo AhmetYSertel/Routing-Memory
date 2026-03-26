@@ -160,7 +160,7 @@ rm/
 ## Development
 
 ```bash
-git clone https://github.com/AhmetSertel/routing-memory.git
+git clone https://github.com/AhmetYSertel/routing-memory.git
 cd routing-memory
 pip install -e ".[dev]"
 pytest tests/ -v

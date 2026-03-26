@@ -46,10 +46,10 @@ all = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/AhmetSertel/routing-memory"
-Repository = "https://github.com/AhmetSertel/routing-memory"
-Issues = "https://github.com/AhmetSertel/routing-memory/issues"
-Documentation = "https://github.com/AhmetSertel/routing-memory#readme"
+Homepage = "https://github.com/AhmetYSertel/routing-memory"
+Repository = "https://github.com/AhmetYSertel/routing-memory"
+Issues = "https://github.com/AhmetYSertel/routing-memory/issues"
+Documentation = "https://github.com/AhmetYSertel/routing-memory#readme"
 
 [tool.setuptools.packages.find]
 include = ["rm*"]
