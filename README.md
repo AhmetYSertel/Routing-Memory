@@ -168,7 +168,7 @@ pytest tests/ -v
 
 ## Citation
 
-If you use RM in your research, please cite the HGA paper:
+If you use RM in your research, please cite the RM paper:
 
 ```bibtex
 @article{sertel2026rm,
