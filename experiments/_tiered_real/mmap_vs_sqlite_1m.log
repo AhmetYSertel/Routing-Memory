@@ -1,0 +1,15 @@
+[hw] AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD | 31.6GB RAM | disk=NVMe SSD (KIOXIA EXCERIA PRO, drive C) | py3.12.10 np2.4.3
+[setup] msmarco N=1000000 d=384 K=2000 n_probes=100 queries=2000 seed=42 | cold.db=2075MB cold.f32=1536MB
+
+======================================================================================
+Cold-tier fetch latency — mmap vs SQLite   (msmarco N=1000000)
+--------------------------------------------------------------------------------------
+backend   recall@10  fetch p50  fetch p95  query p50   cands  RAM dMB   (us)
+--------------------------------------------------------------------------------------
+sqlite         0.82   504264.6   691403.5   513312.9   58932     75.5
+mmap           0.82    26947.7    38159.1    35844.0   58932     74.9
+--------------------------------------------------------------------------------------
+fetch p50: sqlite 504264.6us -> mmap 26947.7us (18.71x)  |  recall identical: True (0.82 vs 0.82)
+======================================================================================
+
+[done] wrote C:\Users\Ahmet\Desktop\Routing-Memory-paper\experiments\_tiered_real\results_mmap_vs_sqlite_msmarco_1000000.json

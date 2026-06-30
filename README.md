@@ -2,7 +2,9 @@
 
 **Lightweight long-term memory for LLM agents via vector-quantized routing.**
 
-RM replaces brute-force dense retrieval with a VQ codebook that compresses N items into K centroid buckets. Queries probe only the top-n centroids, rerank by dot product, and return results — achieving **768x per-item compression** and **99%+ recall** at a fraction of the latency and memory cost.
+RM replaces brute-force dense retrieval with a VQ codebook that routes N items into K centroid buckets. Queries probe only the top-n centroids, rerank by dot product, and return results — preserving **99%+ recall** at a fraction of the latency and memory cost.
+
+The retrieval core is, by design, a member of the IVF (inverted-file) family: the K-means codebook is the coarse quantizer, buckets are inverted lists, and `n_probes` is `nprobe`. RM's contribution is not the mechanism but its packaging into a **tiered hot/cold memory** for long-lived agents: routing state (centroids + item-id index) stays in RAM, while full embeddings live in cold storage and are fetched only for probed buckets. Measured on resident-set size, the tiered design uses **14.4× less RAM** than dense flat search (a 768× reduction in *per-item routing overhead*) while preserving retrieval accuracy exactly. See the paper in `paper_en/`.
 
 ```
 pip install routing-memory
@@ -166,13 +168,53 @@ pip install -e ".[dev]"
 pytest tests/ -v
 ```
 
+## Repository layout
+
+```
+rm/
+  codebook.py          VQ codebook (MiniBatchKMeans, adaptive K, online split/prune)
+  retrieval.py         L1Retriever — RAM-resident multi-probe retrieval + rerank
+  retrieval_tiered.py  TieredL1Retriever — cold-tier fetch: embeddings fetched
+                       from storage per probed bucket, not held in RAM
+  filtering.py         score-based (tau) token filtering
+  drift.py             rolling-qerr drift detection
+  storage/sqlite.py    SQLite backend; get_embeddings_for() is the cold-tier
+                       batch-fetch primitive for tiered retrieval
+  memory.py            RoutingMemory orchestration
+
+experiments/
+  tiered_bench.py      isolated-process RSS + fetch-inclusive latency + recall,
+                       A/B across dense / RAM-RM / tiered-RM
+  make_figures_en.py   figure generator (also copied into paper_en/)
+  figures_en/          generated figures
+  results/             tiered_bench_results.json (measured numbers)
+  h1_*..a6_*           prior experiments (retrieval quality, robustness, scaling)
+
+paper_en/              paper (PDF + pdfLaTeX source + figures/, Overleaf-ready)
+```
+
+### Tiered architecture (measured)
+
+Routing state (centroids + item-id index) stays in RAM; full embeddings live in
+cold SQLite and are fetched only for probed buckets. Measured at N=50K, d=384, K=512:
+
+| System | RAM (RSS) | R@5 | p50 | p95 |
+|--------|-----------|-----|-----|-----|
+| Dense | 77.6 MB | 1.00 | 10.6 ms | 11.4 ms |
+| RM (RAM-resident) | 111.8 MB | 1.00 | 1.3 ms | 3.1 ms |
+| **RM (tiered)** | **5.4 MB** | **1.00** | **3.7 ms** | **9.6 ms** |
+
+Cold fetch does not change recall (RAM-resident and tiered return identical R@5);
+it trades ~14× RAM for a few milliseconds of per-query latency. Reproduce with
+`python experiments/tiered_bench.py`.
+
 ## Citation
 
 If you use RM in your research, please cite the RM paper:
 
 ```bibtex
 @article{sertel2026rm,
-  title={Routing Memory: A Vector-Quantization-Based Retrieval Primitive},
+  title={Routing Memory: A Tiered, Vector-Quantized Memory System for Long-Lived Language-Model Agents},
   author={Sertel, Ahmet Yigit},
   year={2026}
 }

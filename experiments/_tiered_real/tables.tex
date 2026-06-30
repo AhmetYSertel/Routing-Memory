@@ -1,0 +1,70 @@
+\begin{table}[t]
+\centering
+\caption{Tiered RM on real MS-MARCO/MiniLM embeddings across scale. Resident RAM, set-based recall@10, and median query latency (fetch-inclusive), each system measured in an isolated subprocess. RM-RAM and RM-tiered share one codebook and differ only in embedding residency, so their recall is identical.}
+\label{tab:real-curve}
+\small
+\begin{tabular}{l r r r r r}
+\toprule
+$N$ & system & RAM (MB) & recall@10 & p50 (ms) & RAM red. \\
+\midrule
+100K & dense & 146.6 & 0.9655 & 1.87 &  \\
+ & RM-RAM & 197.1 & 0.9175 & 6.44 &  \\
+ & RM-tiered & 9.8 & 0.9175 & 39.4 & 15.0$\times$ \\
+\addlinespace
+300K & dense & 439.6 & 0.9310 & 8.71 &  \\
+ & RM-RAM & 585.6 & 0.8885 & 20.2 &  \\
+ & RM-tiered & 25.4 & 0.8885 & 147.1 & 17.3$\times$ \\
+\addlinespace
+500K & dense & 732.6 & 0.9015 & 14.4 &  \\
+ & RM-RAM & 976.3 & 0.8520 & 35.2 &  \\
+ & RM-tiered & 39.6 & 0.8520 & 255.8 & 18.5$\times$ \\
+\addlinespace
+1.0M & dense & 1465.0 & 0.8555 & 28.9 &  \\
+ & RM-RAM & 1949.4 & 0.8255 & 69.9 &  \\
+ & RM-tiered & 75.3 & 0.8255 & 542.4 & 19.5$\times$ \\
+\addlinespace
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[t]
+\centering
+\caption{Tiered RM on real LoCoMo conversational embeddings at native scale.}
+\label{tab:real-locomo}
+\small
+\begin{tabular}{l r r r r r}
+\toprule
+$N$ & system & RAM (MB) & recall@10 & p50 (ms) & RAM red. \\
+\midrule
+6K & dense & 8.8 & 0.0751 & 0.049 &  \\
+ & RM-RAM & 12.2 & 0.0709 & 0.329 &  \\
+ & RM-tiered & 1.9 & 0.0709 & 1.18 & 4.6$\times$ \\
+\addlinespace
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[t]
+\centering
+\caption{Flat vs.\ hierarchical (two-level) tiered routing on MS-MARCO, reranking against the identical cold store and query set. The two-level codebook holds the reranked candidate count near-constant ($\sim$4.2--4.8k) as $N$ grows from $10^5$ to $10^6$, while the flat count grows $\sim$9$\times$; median latency therefore stays near-flat (an $11.2\times$ speedup at $10^6$) at a modest recall cost that widens with scale.}
+\label{tab:hier}
+\small
+\begin{tabular}{l l r r r r}
+\toprule
+$N$ & routing & cands & recall@10 & p50 (ms) & p95 (ms) \\
+\midrule
+100K & flat & 6520 & 0.9220 & 37.5 & 57.5 \\
+ & hierarchical & 4217 & 0.8820 & 24.4 & 27.6 \\
+\addlinespace
+300K & flat & 19271 & 0.8860 & 138.9 & 201.3 \\
+ & hierarchical & 4429 & 0.8260 & 34.3 & 39.7 \\
+\addlinespace
+500K & flat & 30971 & 0.8580 & 245.4 & 342.8 \\
+ & hierarchical & 4570 & 0.7740 & 39.8 & 48.1 \\
+\addlinespace
+1.0M & flat & 58932 & 0.8200 & 517.3 & 710.0 \\
+ & hierarchical & 4809 & 0.7340 & 46.3 & 61.4 \\
+\addlinespace
+\bottomrule
+\end{tabular}
+\end{table}

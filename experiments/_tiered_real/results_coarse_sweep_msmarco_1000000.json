@@ -1,0 +1,77 @@
+{
+  "experiment": "coarse_probe_sweep",
+  "hardware": {
+    "cpu": "AMD Ryzen 7 9800X3D (8C/8T)",
+    "ram_gb": 31.6,
+    "os": "Windows 11",
+    "python": "3.12.10",
+    "numpy": "2.4.3",
+    "disk": "NVMe SSD (KIOXIA EXCERIA PRO, 932GB, drive C)"
+  },
+  "meta": {
+    "dataset": "msmarco",
+    "scale": 1000000,
+    "dim": 384,
+    "K": 2000,
+    "n_probes": 100,
+    "top_k": 10,
+    "n_queries": 2000,
+    "fit_sec": 21.9
+  },
+  "seed": 42,
+  "n_queries": 500,
+  "n_warmup": 100,
+  "p_fine": 32,
+  "ref_flat": {
+    "routing": "flat",
+    "p_coarse": null,
+    "recall@10": 0.82,
+    "mean_candidates": 58932,
+    "p50_ms": 517.3,
+    "p95_ms": 710.0
+  },
+  "results": [
+    {
+      "routing": "hier",
+      "p_coarse": 22,
+      "p_fine": 32,
+      "Kc": 88,
+      "Kf": 7810,
+      "rss_delta_mb": 86.7,
+      "recall@10": 0.734,
+      "mean_candidates": 4809.0,
+      "p50_ms": 43.8,
+      "p95_ms": 56.0,
+      "fetch_p50_ms": 42.5,
+      "n_test": 500
+    },
+    {
+      "routing": "hier",
+      "p_coarse": 44,
+      "p_fine": 32,
+      "Kc": 88,
+      "Kf": 7810,
+      "rss_delta_mb": 87.0,
+      "recall@10": 0.734,
+      "mean_candidates": 4792.0,
+      "p50_ms": 43.9,
+      "p95_ms": 56.3,
+      "fetch_p50_ms": 42.2,
+      "n_test": 500
+    },
+    {
+      "routing": "hier",
+      "p_coarse": 88,
+      "p_fine": 32,
+      "Kc": 88,
+      "Kf": 7810,
+      "rss_delta_mb": 87.4,
+      "recall@10": 0.734,
+      "mean_candidates": 4784.0,
+      "p50_ms": 44.9,
+      "p95_ms": 56.7,
+      "fetch_p50_ms": 42.6,
+      "n_test": 500
+    }
+  ]
+}

@@ -1,0 +1,81 @@
+% ====================================================================
+% DRAFT fragment: converts two Future Work items into measured results.
+% Numbers come from experiments/_tiered_real (real MiniLM embeddings).
+% Tables are auto-generated: run experiments/make_real_tables.py, then
+% \input the produced tables.tex (copied to paper_en/ at build time).
+% All numbers are final (clean 10^5--10^6 curve + clean hierarchical run).
+% Wired into main.tex via \input at the end of the Experiments section
+% (after sec:tiered-exp). tables.tex is copied to paper_en/ at build time.
+% ====================================================================
+
+\subsection{Real-encoder validation at scale}
+\label{sec:real-scale}
+
+The tiered measurements of \S\ref{sec:tiered-exp} used clustered synthetic
+embeddings to isolate the architectural quantities. We now repeat the identical
+three-system protocol---dense flat, RM with embeddings resident (RM-RAM), and RM
+with embeddings in the cold tier (RM-tiered)---on \emph{real}
+all-MiniLM-L6-v2 ($d{=}384$) embeddings of MS-MARCO passages, sweeping the corpus
+from $10^5$ to $10^6$, and on real LoCoMo conversational turns at native scale.
+For MS-MARCO every dev-relevant passage is present at every scale (relevant-first
+sampling), so scale adds distractors rather than removing ground truth; recall is
+set-based (a hit is any relevant item in the top ten). Each system is measured in
+its own subprocess so resident RAM reflects only that system, and RM-RAM and
+RM-tiered share one codebook---differing only in residency---so any recall
+difference between them would be a measurement artifact, not an algorithmic one.
+
+\input{tables.tex} % provides tab:real-curve, tab:real-locomo, tab:hier
+
+Three findings carry over from the synthetic setting to real encoder geometry
+(Table~\ref{tab:real-curve}). First, the RAM advantage holds and in fact widens
+with scale: RM-tiered reduces resident memory by $15.0\times$ at $10^5$,
+$18.5\times$ at $5{\times}10^5$, and $19.5\times$ at $10^6$ ($75.3$\,MB vs.\
+$1465$\,MB for dense flat). Second, residency is recall-invariant: RM-RAM and RM-tiered return
+\emph{identical} recall at every scale, confirming the cold read changes only
+where embeddings live, not what is retrieved. Third, routing preserves most of
+exact search---RM recall@10 stays within roughly five points of the dense
+ceiling (e.g.\ $0.918$ vs.\ $0.966$ at $10^5$). LoCoMo
+(Table~\ref{tab:real-locomo}) reproduces the residency-invariance at native
+conversational scale; its lower absolute recall reflects LoCoMo's
+evidence-based ground truth, which is a property of the benchmark rather than of
+the routing, since the dense exact ceiling is itself low.
+
+The one quantity that does \emph{not} transfer favorably is latency. Because the
+single-level $K$ heuristic grows the probe set with $N$, the number of reranked
+candidates---and therefore the cold read it triggers---grows roughly linearly
+with the corpus: from $\sim$6.6k candidates and a $39$\,ms median at $10^5$ to
+$\sim$31k and $256$\,ms at $5{\times}10^5$, reaching $\sim$60k candidates and a
+$542$\,ms median at $10^6$. This is the expected price of trading RAM for a cold tier under a flat
+quantizer, and it directly motivates the hierarchical routing measured next.
+
+\subsection{Hierarchical routing bounds the candidate set}
+\label{sec:hier}
+
+We replace the flat codebook with a two-level one: a coarse quantizer of
+$\sim\!\sqrt{K_f}$ regions, each split into fine buckets sized so that the
+\emph{mean bucket occupancy is held constant} ($\sim$128 items), which makes the
+total fine count $K_f$ grow roughly linearly with $N$. A query routes to its top
+$p_{\text{coarse}}$ regions and then to a \emph{constant} number of fine buckets
+$p_{\text{fine}}$ within them, so the reranked set is bounded by
+$p_{\text{fine}}\times$(mean occupancy) and stays near-constant as $N$ grows---
+adding items deepens the region tree rather than inflating the probe set. The
+constant $p_{\text{fine}}$ is essential: setting it to a fraction of $K_f$ (as a
+naive port of the flat $5\%$-of-$K$ rule would) makes the reranked count collapse
+back to $\sim$$5\%$ of $N$---the very linear growth the two-level structure exists
+to remove. This is the IVF analogue of an inverted multi-index coarse quantizer,
+adapted to the tiered hot/cold split: only centroids and the fine-bucket item-id
+index live in RAM, and the extra fine centroids add only $\sim$2\,MB at $10^6$.
+
+Running both systems against the \emph{identical} cold store and query set
+(Table~\ref{tab:hier}), the two-level codebook holds the reranked set near
+$4.2$--$4.8$k across the whole sweep while the flat count grows $\sim$$9\times$
+($6.5$k$\to$$58.9$k). The latency win therefore \emph{widens} with scale---from
+$1.5\times$ at $10^5$ to $11.2\times$ at $10^6$ ($517\to46$\,ms median, a
+$12.3\times$ reduction in candidates)---restoring the near-flat latency profile
+the flat quantizer loses at scale, and preserving the RAM advantage almost
+exactly ($85$ vs.\ $87$\,MB resident). The cost is recall: the two-level routing
+sacrifices roughly four points at $10^5$ ($0.918\to0.882$) widening to nine at
+$10^6$ ($0.820\to0.734$), as coarse-then-fine routing misses neighbors that a
+direct flat scan would reach. Closing that gap---through more generous coarse
+probing or a residual-aware fine assignment---is the natural next step now that
+the candidate set is bounded.

@@ -1,0 +1,548 @@
+\documentclass[11pt]{article}
+
+% Compile with pdfLaTeX (Overleaf default — no compiler change needed).
+\usepackage{cmap}                 % copyable/searchable accented chars (ğ, etc.)
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{mathptmx}              % Times-like text + math
+\usepackage[scaled=0.92]{helvet}  % Helvetica-like sans
+\usepackage{courier}              % typewriter
+
+\usepackage[a4paper,margin=2.5cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{caption}
+\usepackage{placeins}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage{titlesec}
+\usepackage[hidelinks]{hyperref}
+
+\definecolor{tier}{HTML}{3D7068}
+\definecolor{rule}{HTML}{3D7068}
+
+\captionsetup{font=small,labelfont=bf}
+\graphicspath{{figures/}}
+
+\newcommand{\RM}{RM}
+
+\titleformat{\section}{\Large\bfseries\color{tier}}{\thesection}{0.6em}{}
+\titleformat{\subsection}{\large\bfseries}{\thesubsection}{0.6em}{}
+
+\begin{document}
+
+% ─────────────────────────── COVER PAGE ───────────────────────────
+\begin{titlepage}
+\centering
+\vspace*{2.2cm}
+
+{\color{rule}\rule{\linewidth}{1.4pt}}
+\vspace{0.9cm}
+
+{\fontsize{24}{30}\selectfont\bfseries Routing Memory\par}
+\vspace{0.5cm}
+{\Large A Tiered, Vector-Quantized Memory System\\[4pt]
+for Long-Lived Language-Model Agents\par}
+
+\vspace{0.7cm}
+{\color{rule}\rule{\linewidth}{1.4pt}}
+
+\vspace{2.0cm}
+{\large\bfseries Ahmet Yiğit Sertel\par}
+\vspace{0.3cm}
+{\large Independent Researcher\par}
+\vspace{0.15cm}
+{\normalsize \texttt{ahmetysertel@gmail.com}\par}
+
+\vspace{2.6cm}
+\begin{minipage}{0.86\linewidth}
+\small\itshape
+\textbf{Summary.} Routing Memory (\RM{}) reframes vector quantization---usually a
+compression tool---as a \emph{routing} primitive, and packages an IVF-family retrieval
+core into a two-tier memory system: routing state (centroids and an item-id index) stays
+in RAM, while full embeddings live in cold storage and are fetched only for the buckets a
+query actually probes. Measured on resident-set size, the tiered design uses
+\textbf{14.4$\times$ less RAM} than dense flat search while preserving retrieval accuracy
+exactly. The contribution is not the mechanism---which is openly IVF---but its adaptation
+to the regime where RAM, not disk, is the binding cost.
+\end{minipage}
+
+\vfill
+{\normalsize Preprint --- \today\par}
+\end{titlepage}
+
+% ─────────────────────────── TOC ───────────────────────────
+\tableofcontents
+\thispagestyle{empty}
+\newpage
+
+\setcounter{page}{1}
+
+% ─────────────────────────── ABSTRACT ───────────────────────────
+\section*{Abstract}
+\addcontentsline{toc}{section}{Abstract}
+\noindent
+Every retrieval-augmented generation (RAG) pipeline~\cite{lewis2020rag} and every memory
+layer for language-model agents rests on the same operation: store dense embeddings, then
+search all of them at query time. This scales linearly in memory, proportionally in
+latency, and indiscriminately in the number of passages pushed into the context window.
+We present Routing Memory (\RM{}), which treats vector quantization not as compression but
+as a dispatch mechanism. \RM{}'s retrieval core is, by design, a member of the
+inverted-file (IVF) family: a K-means codebook is the coarse quantizer, buckets are
+inverted lists, a query probes only the nearest centroids, and the candidate set is
+reranked against full embeddings. We do not claim to have discovered this mechanism. The
+contribution is systemic---turning that mechanism into a \emph{tiered} memory for
+long-lived agents where RAM is the binding constraint. Routing state (centroids plus an
+item-id index) stays resident in RAM; full embeddings live in cold storage and are read on
+demand, only for probed buckets. Measured on resident-set size (RSS), tiered \RM{} uses
+\textbf{14.4$\times$ less RAM} than dense flat search (a 768$\times$ reduction in
+\emph{per-item routing overhead}) while preserving retrieval accuracy \emph{exactly}: the
+RAM-resident and tiered variants return the same R@5; the cold read does not change
+accuracy, it only adds a few milliseconds per query. The system needs no vector database
+and no FAISS dependency---only NumPy, scikit-learn, and sentence-transformers.
+
+% ─────────────────────────── 1 INTRO ───────────────────────────
+\section{Introduction}
+
+Strip away the abstractions and every RAG system does the same thing. A query arrives, is
+encoded into a dense vector, and is compared---by brute force or approximate nearest
+neighbor---against every stored embedding. The result list enters the model's context
+window, and generation is conditioned on those passages. The pipeline is now so standard
+that it is easy to forget the structural cost it carries, a cost that compounds as memory
+grows.
+
+That cost shows up along three axes. \emph{First}, RAM grows linearly with the corpus. A
+collection of 100K items embedded at 384 dimensions in fp32 occupies 153.6\,MB; a million
+items reach 1.5\,GB; ten million demand 15.4\,GB. For agents that accumulate memory across
+sessions, these figures are not hypothetical---they are inevitable. \emph{Second}, search
+cost tracks corpus size. \emph{Third}, and least discussed, standard top-$k$ retrieval
+injects $k$ passages regardless of relevance; irrelevant passages waste tokens and dilute
+attention~\cite{liu2024lost,shi2023distracted}.
+
+The premise of this work is an engineering observation: of those three costs, the heaviest
+weight sits in \textbf{server RAM}, not on disk. Disk is cheap and plentiful; what is
+expensive is the dense embedding matrix a live agent keeps in memory so it can reach any
+item at any time. \RM{}'s design goal is therefore not to \emph{compress} the embeddings,
+which would cost accuracy, but to \emph{evict} them from RAM into cold storage, leaving in
+memory only a small routing structure that records where each embedding belongs.
+
+\paragraph{An honest positioning.} \RM{}'s retrieval mechanism is not new, and saying so
+plainly is a precondition for this paper. A K-means codebook, multi-probe retrieval, and
+reranking against full embeddings is the definition of FAISS \texttt{IndexIVFFlat}: a
+coarse quantizer, inverted lists, and an \texttt{nprobe} parameter~\cite{jegou2011pq,
+johnson2019faiss}. \RM{} does not claim to discover this algorithm. Its contribution is
+systemic: (i) \emph{tiering} the IVF mechanism so embeddings live outside RAM, in a cold
+tier; (ii) online maintenance of the codebook in a living memory (drift detection and
+refit); (iii) score-based filtering that directly reduces context-token cost; and (iv) a
+zero-dependency implementation that runs without FAISS on edge and serverless targets. The
+test that comes before academic novelty is how the system behaves under live conditions.
+
+% ─────────────────────────── 2 ARCH ───────────────────────────
+\section{System Architecture}
+
+\subsection{The VQ codebook as a router}
+Let $D=\{(t_i,e_i)\}_{i=1}^N$ be a corpus of $N$ text items with dense embeddings
+$e_i\in\mathbb{R}^d$. \RM{} trains a K-means codebook $C=\{c_1,\dots,c_K\}$ over the
+embeddings. Each item receives a routing code:
+\begin{equation}
+r_i=\arg\min_k \lVert e_i-c_k\rVert_2 .
+\end{equation}
+For $K\le 256$ this code fits in a single byte. But that defines the \emph{per-item routing
+overhead}, not the system's footprint---a distinction that turns out to be decisive
+(\S\ref{sec:tiered-exp}).
+
+\subsection{Multi-probe retrieval}
+At query time the query embedding $q$ is compared against all $K$ centroids to find the
+nearest $n$: $\mathrm{ProbeSet}(q,n)=\text{top-}n_k\langle q,c_k\rangle$. Items in the
+probed buckets are reranked by dot product against the full query embedding. Because
+embeddings are $\ell_2$-normalized, dot product equals cosine similarity. Reranking runs
+over $\sum_{k\in\text{ProbeSet}}|B_k|$ items rather than all $N$, and the number of probed
+buckets is a fixed hyperparameter, independent of corpus size.
+
+\subsection{Tiered hot/cold residency}\label{sec:tiered}
+This is the design decision that separates \RM{} from dense retrieval and from a plain IVF
+implementation (Figure~\ref{fig:arch}). The system splits into two tiers:
+
+\begin{itemize}[leftmargin=1.4em,itemsep=2pt]
+\item \textbf{Hot tier (RAM):} codebook centroids ($K\times d$) and per-bucket item-id
+lists (the routing index). \emph{No embeddings.}
+\item \textbf{Cold tier (disk / SQLite):} full item embeddings ($N\times d\times 4$ bytes),
+read only on demand.
+\end{itemize}
+
+The query path is: (1) compare the query against the $K$ centroids in RAM, select the
+nearest $n$ buckets; (2) collect candidate item-ids from those buckets (RAM, no
+embeddings); (3) fetch \emph{only those candidates'} embeddings from the cold tier in a
+single batch read; (4) rerank by dot product. This is the ``read only the probed inverted
+lists'' behavior of IVF, pushed down to disk. Total disk usage is one to two bytes per item
+more than dense storage (the routing code); but RAM---the dominant server cost---holds only
+the routing structure.
+
+\begin{figure}[tbp]
+\centering
+\includegraphics[width=0.94\linewidth]{fig_architecture.png}
+\caption{The tiered \RM{} architecture. The hot tier (RAM) holds only centroids and an
+item-id index; full embeddings sit in the cold tier and are read per query, only for the
+probed buckets. At $N{=}50{,}000$ the average query reads $\sim$596 embeddings.}
+\label{fig:arch}
+\end{figure}
+
+\subsection{Score-based filtering}
+\RM{} adds a threshold $\tau$: any passage scoring below $\tau$ is dropped before it enters
+the model's context. The top-1 result is always retained to guarantee non-empty output.
+This directly reduces token consumption---a real operating cost when the downstream model
+charges per token.
+
+\subsection{Drift detection and recovery}
+The codebook is trained on an initial distribution. Embeddings arriving later may come from
+a different one (domain shift). \RM{} tracks this through a rolling quantization error
+$q\mathit{err}_i=1-\langle e_i,c_{r_i}\rangle$. When the rolling mean exceeds $1.3\times$
+the baseline, a drift alarm fires; recovery refits the codebook on the current corpus. This
+is online maintenance of an IVF codebook in a living memory---a problem the classic IVF
+literature does not address.
+
+% ─────────────────────────── 3 EXPERIMENTS ───────────────────────────
+\section{Experiments}
+
+All experiments use seed 42 for reproducibility. Unless noted, the default encoder is
+\texttt{all-MiniLM-L6-v2} ($d{=}384$)~\cite{reimers2019sbert}. We group the experiments
+into (a) prior experiments (H1--A6) that establish \RM{}'s retrieval quality, robustness,
+and behavior, summarized here with their measured numbers; and (b) the central new
+experiment of this paper, which measures the tiered architecture (\S\ref{sec:tiered-exp}).
+
+\subsection{Retrieval quality and robustness (summary)}
+
+\paragraph{Codebook and retrieval quality (H1--H2).} As $K$ grows, cosine fidelity climbs
+from 0.383 at $K{=}2$ to 0.873 at $K{=}256$, then plateaus. In retrieval, $n{=}4$ probes
+reach R@5 0.992 and purity 0.985; the gap to dense flat is only 0.008 at $n{=}4$. The
+operating point is $n{=}4$.
+
+\paragraph{Filtering (H3).} At $\tau{=}0.6$, 31.8\% of tokens are dropped while losing only
+0.9\% of recall (99.1\% retention). $\tau{=}0.7$ offers a more aggressive trade
+(59.1\% saved, 95.8\% retained).
+
+\paragraph{Adaptive $K$ (H4).} Four heuristics over $N\in\{1\text{K},5\text{K},10\text{K}\}$
+all reach R@5\,$>$\,0.989; the discriminator is bucket balance, and $K{=}\sqrt{N}$ yields
+the best recall-to-Gini ratio, adopted as the default.
+
+\paragraph{Drift (H5).} Training on 5K technology-domain items and injecting 5K
+health-domain items at episode 200, the first alarm fires 11 episodes after the shift;
+after refit, R@5 recovers to 0.92 (pre-shift 0.952). The threshold is a hand-tuned
+heuristic; a sequential test such as CUSUM~\cite{page1954cusum} would be more principled.
+
+\paragraph{Encoder robustness (H6).} Across five sentence-transformers the \RM{}/dense
+recall ratio stays in 0.991--0.995, a spread of only 0.004. Routing depends on the
+clustering structure that any competent encoder provides, so it is encoder-agnostic.
+
+\paragraph{Standard benchmarks (A1--A2).} On MS-MARCO~\cite{nguyen2016msmarco} (100K
+passages, 6{,}486 queries), $n{=}4$ reaches R@5\,$=$\,0.959 (matching dense flat). On
+LoCoMo conversational memory~\cite{maharana2024locomo} (1{,}955 QA pairs), R@5\,$=$\,0.993,
+uniform across five question categories (0.992--0.995). Routing-based retrieval is
+competitive with dense flat, not merely close.
+
+\paragraph{Scaling and imbalance (A4--A6).} Near-perfect parity with dense flat holds
+through 500K items; at 1M, the current $K$ heuristic drops R@5 to 0.856 (hierarchical
+codebooks are the natural next step). Bucket imbalance is handled by p95 capping, which
+lowers R@5 by only 0.005.
+
+\subsection{Tiered architecture: RAM, latency, and accuracy}\label{sec:tiered-exp}
+
+This experiment measures the system this paper actually advocates---tiered \RM{}, with
+embeddings in the cold tier. Earlier latency numbers came from a fully RAM-resident
+implementation; that is, the latency of the advocated tiered architecture had never been
+measured. We close that gap here.
+
+\paragraph{Setup.} 50{,}000 synthetic unit-norm embeddings at $d{=}384$, clustered into 120
+latent semantic regions; 2{,}000 queries, each a lightly noised copy of a known item
+(ground truth $=$ that item). $K{=}512$, $n{=}6$. Three systems are measured in
+\emph{separate processes}, with resident-set size (RSS) reported as a delta over a baseline,
+so each figure reflects only that system's structures:
+\begin{itemize}[leftmargin=1.4em,itemsep=1pt]
+\item \textbf{Dense:} full embedding matrix in RAM, brute-force rerank.
+\item \textbf{RM (RAM-resident):} the original implementation, all embeddings in RAM.
+\item \textbf{RM (tiered):} centroids $+$ item-id index in RAM, embeddings in cold SQLite.
+\end{itemize}
+The three systems share the \emph{same} codebook; the only difference is where embeddings
+live.
+
+\begin{table}[t]
+\centering
+\caption{Three systems, $N{=}50{,}000$, $d{=}384$, $K{=}512$, $n{=}6$. RAM is measured RSS
+delta. Latency includes the cold-tier fetch for the tiered system.}
+\label{tab:tiered}
+\begin{tabular}{lrrrrrr}
+\toprule
+System & RAM (MB) & R@5 & p50 & p95 & p99 & q/s \\
+\midrule
+Dense              & 77.6  & 1.00 & 10.6\,ms & 11.4\,ms & 12.9\,ms & 94 \\
+RM (RAM-resident)  & 111.8 & 1.00 & 1.3\,ms  & 3.1\,ms  & 3.4\,ms  & 600 \\
+\textbf{RM (tiered)} & \textbf{5.4} & \textbf{1.00} & \textbf{3.7\,ms} & \textbf{9.6\,ms} & \textbf{11.7\,ms} & \textbf{203} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Finding 1 --- accuracy is preserved exactly.} The RAM-resident and tiered
+variants return the same R@5 (1.00; Table~\ref{tab:tiered}). This is expected but worth
+proving: the cold read reranks the same embeddings from a different source, so it cannot
+change the retrieval result. Tiering carries no accuracy trade.
+
+\paragraph{Finding 2 --- the real RAM reduction is 14.4$\times$, not ``768$\times$''.}
+Measured system RAM is 5.4\,MB for tiered \RM{} versus 77.6\,MB for dense flat
+(Figure~\ref{fig:ram}):
+\[
+\frac{77.6}{5.4}\approx \mathbf{14.4\times}.
+\]
+The per-item 768$\times$ counts only the routing code (1--2 bytes) against the embedding
+(1{,}536 bytes); the system's RAM also holds the centroids (786\,KB) and the item-id index.
+This paper reports the defensible quantity---the \emph{measured 14.4$\times$ system-RAM
+reduction}; the phrase ``768$\times$ compression'' is misleading and has been dropped.
+
+\begin{figure}[tbp]
+\centering
+\includegraphics[width=0.64\linewidth]{fig_ram.png}
+\caption{Measured RAM footprint (RSS). Tiered \RM{} uses 14.4$\times$ less RAM than dense
+flat. RAM-resident \RM{} consumes the most, because it keeps embeddings twice---once in the
+buckets and once in the retriever store.}
+\label{fig:ram}
+\end{figure}
+
+\paragraph{Finding 3 --- the latency trade is measured honestly.} Tiered \RM{} is
+2.8$\times$ \emph{faster} than brute-force dense (routing avoids the $O(N)$ scan) but
+2.8$\times$ \emph{slower} than RAM-resident \RM{} (the cold-read cost). Almost all of the
+latency comes from the cold read (Figure~\ref{fig:breakdown}): of the tiered p50 of
+3.7\,ms, 3.3\,ms is the embedding fetch. This is the explicit price of the trade: RAM drops
+14$\times$, the query gains a few milliseconds. For long-lived, edge, or serverless agents
+where RAM is the binding constraint, this is a reasonable trade---and now a measured result,
+not a claim.
+
+\begin{figure}[tbp]
+\centering
+\includegraphics[width=0.84\linewidth]{fig_latency.png}
+\caption{Query latency distribution (p50/p95/p99), cold-tier fetch included for the tiered
+system. Dense flat is slow because of the $O(N)$ scan; RAM-resident \RM{} is fastest;
+tiered \RM{} sits between them, paying the cold-read cost.}
+\label{fig:latency}
+\end{figure}
+
+\paragraph{Pareto frontier.} Figure~\ref{fig:pareto} places the three systems in the
+RAM--latency plane (accuracy fixed at 1.0 for all three). Dense flat is in the worst corner,
+with both high RAM and high latency. RAM-resident \RM{} gives the lowest latency but the
+highest RAM. Tiered \RM{} holds the \emph{least-RAM} corner at an acceptable latency---the
+unambiguous choice when RAM is the binding constraint.
+
+\begin{figure}[tbp]
+\centering
+\begin{minipage}[t]{0.49\linewidth}
+\centering
+\vspace{0pt}
+\includegraphics[width=\linewidth]{fig_breakdown.png}
+\caption{Components of the tiered p50 latency. The dominant part is the cold-tier fetch;
+routing and reranking are comparatively cheap. An mmap- or RocksDB-backed cold tier could
+lower this component further.}
+\label{fig:breakdown}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.49\linewidth}
+\centering
+\vspace{0pt}
+\includegraphics[width=\linewidth]{fig_pareto.png}
+\caption{RAM--latency Pareto frontier (R@5\,$=$\,1.0 fixed). Position on the axes
+determines the system choice, depending on which resource is binding.}
+\label{fig:pareto}
+\end{minipage}
+\end{figure}
+
+\input{future_work_measured.tex} % real-encoder scale curve + hierarchical routing (sec:real-scale, sec:hier)
+
+% ─────────────────────────── 4 ANALYSIS ───────────────────────────
+\section{Analysis}
+
+\subsection{What the results do and do not show}
+The experiments converge on a consistent picture. \RM{} delivers recall within 0.1--0.8\% of
+dense flat through 500K items; the mechanism is robust across five encoders, five question
+types, and domain shifts. The tiered measurement shows the advocated system cutting RAM by
+14.4$\times$ while preserving accuracy exactly, at a latency cost of a few milliseconds. The
+limits are equally clear: at million scale the current $K$ heuristic is insufficient (R@5
+0.856); the cold read dominates latency and is sensitive to storage technology; drift
+detection relies on a hand-tuned threshold.
+
+\subsection{VQ as router versus VQ as compressor}
+\RM{}'s conceptual stance is to read vector quantization as routing rather than compression.
+Under compression, success is reconstruction error---how faithfully a centroid rebuilds an
+embedding. Under routing, success is bucket purity---whether items that should be retrieved
+together land in the same or neighboring centroids. In H2, purity at $n{=}4$ (0.985) exceeds
+the mean fidelity at $K{=}256$ (0.873), because routing only requires relevant items to
+fall in the same bucket, not that the centroid reconstruct them exactly.
+
+\subsection{Positioning within the IVF family}
+\RM{}'s honest baseline is not dense flat. The true peer at equal accuracy is IVF-Flat,
+whose mechanism is already the same; against it, \RM{}'s RAM advantage would disappear if
+IVF-Flat were also tiered---which is exactly the point that \RM{}'s contribution is not the
+IVF mechanism but its adaptation to the \emph{agent-memory regime}. The genuine
+memory-efficient peer is IVFPQ~\cite{jegou2011pq} (product quantization on residuals), which
+truly compresses embeddings (8--64 bytes/item) and can still rerank. \RM{} chooses a
+different trade: instead of compressing, it \emph{tiers}. Compression lowers accuracy;
+tiering lowers RAM, preserves accuracy, and adds latency. The two are orthogonal and
+combinable (a compressed cold tier)---a natural future direction.
+
+\subsection{When to use \RM{}, and when not}
+\RM{} is not a universal replacement for dense retrieval. For corpora that fit comfortably in
+RAM with tight latency targets, HNSW~\cite{malkov2020hnsw} is stronger; memory-efficient
+alternatives such as DiskANN~\cite{subramanya2019diskann} and ScaNN~\cite{guo2020scann}
+address scale through graph-based disk access and anisotropic quantization. \RM{} stands out
+in three settings: (i) memory-constrained environments (edge devices, serverless functions,
+browser-based agents); (ii) long-lived agents that accumulate unbounded memory and need
+sub-linear index growth~\cite{chen2023memwalker}; (iii) systems where context-token cost is
+a first-order concern.
+
+% ─────────────────────────── 5 CONCLUSION ───────────────────────────
+\FloatBarrier
+\section{Future Work}
+
+The directions below follow directly from the limits identified in \S\ref{sec:tiered-exp}
+and \S4; each targets a specific gap between the system as measured and the system as it
+would be deployed at scale.
+
+\paragraph{A compressed cold tier.} Tiering and compression are orthogonal: the present
+system moves embeddings cold but stores them uncompressed, while IVFPQ~\cite{jegou2011pq}
+compresses but stays in RAM. Combining the two---product-quantized residuals in the cold
+tier---would cut total disk footprint while preserving the RAM advantage, and the rerank
+could operate on asymmetric distances against PQ codes. The open question is how much recall
+the compressed rerank sacrifices relative to the exact cold read, and whether a two-stage
+rerank (PQ shortlist, then exact fetch for the top few) recovers it.
+
+\paragraph{Faster cold storage.} The cold read dominates tiered latency (3.3\,ms of the
+3.7\,ms p50; Figure~\ref{fig:breakdown}). The current backend is a single SQLite file; an
+mmap-backed store, a log-structured key-value engine such as RocksDB, or batched asynchronous
+prefetch of probed buckets would each attack this component directly. Because the probed
+item-ids are known before the fetch, the read is a single predictable batch---a favorable
+case for prefetching and for SSD-resident layouts.
+
+\paragraph{Principled drift detection.} The $1.3\times$ rolling-error threshold is a
+hand-tuned heuristic with an 11-episode detection latency. Replacing it with a sequential
+change-point test such as CUSUM~\cite{page1954cusum} would give a tunable trade between
+false-alarm rate and detection delay with statistical guarantees, and would let the recovery
+policy (full refit vs.\ incremental reassignment) be triggered by the magnitude of the
+detected shift rather than a fixed rule.
+
+\paragraph{Tail-latency co-design.} Bucket imbalance inflates the p95/p99 fetch when a
+probed bucket is oversized. Co-designing bucket capping (which bounds reranked candidates)
+with an adaptive probe count (which spends probes only where routing confidence is low)
+would tighten the tail without the average-case cost of a fixed, large probe set.
+
+\section{Conclusion}
+
+Routing Memory shows that an IVF-family retrieval core---tiered so that embeddings live
+outside RAM, in a cold tier---becomes an efficient memory system for long-lived
+language-model agents. Measured system RAM drops 14.4$\times$ relative to dense flat while
+preserving accuracy exactly; the price is a few milliseconds of latency from the cold read.
+Score-based filtering removes a third of context tokens at negligible recall cost; online
+drift detection and refit keep a living memory's codebook current.
+
+The limits are real: a single-level $K$ heuristic grows the reranked set linearly with $N$,
+so tiered latency degrades at million scale. Hierarchical routing bounds that set and
+restores a near-flat latency profile (an $11.2\times$ speedup at $10^6$), at a recall cost
+that widens with scale and is the remaining gap to close. Drift detection is not
+statistically principled; cold-tier latency depends on storage technology. These are
+engineering problems with known solution directions, not fundamental barriers.
+
+\RM{}'s contribution is not the invention of a mechanism but the placement of a known
+mechanism in the right regime: the codebook is a routing table, and that routing table, in
+an agent memory where RAM is the most expensive resource, keeps the hot tier small by
+pushing embeddings cold. That is the claim, and the measurements support it.
+
+% ─────────────────────────── REFERENCES ───────────────────────────
+\begin{thebibliography}{99}
+\addcontentsline{toc}{section}{References}
+\small
+
+\bibitem{guo2020scann}
+R.~Guo, P.~Sun, E.~Lindgren, Q.~Geng, D.~Simcha, F.~Chern, and S.~Kumar.
+Accelerating large-scale inference with anisotropic vector quantization.
+\textit{Proceedings of the 37th International Conference on Machine Learning (ICML)},
+PMLR 119:3887--3896, 2020.
+
+\bibitem{jegou2011pq}
+H.~Jégou, M.~Douze, and C.~Schmid.
+Product quantization for nearest neighbor search.
+\textit{IEEE Transactions on Pattern Analysis and Machine Intelligence}, 33(1):117--128,
+2011. doi:10.1109/TPAMI.2010.57.
+
+\bibitem{johnson2019faiss}
+J.~Johnson, M.~Douze, and H.~Jégou.
+Billion-scale similarity search with GPUs.
+\textit{IEEE Transactions on Big Data}, 7(3):535--547, 2019.
+doi:10.1109/TBDATA.2019.2921572.
+
+\bibitem{lewis2020rag}
+P.~Lewis, E.~Perez, A.~Piktus, F.~Petroni, V.~Karpukhin, N.~Goyal, H.~Küttler, M.~Lewis,
+W.~Yih, T.~Rocktäschel, S.~Riedel, and D.~Kiela.
+Retrieval-augmented generation for knowledge-intensive NLP tasks.
+\textit{Advances in Neural Information Processing Systems (NeurIPS)}, 33:9459--9474, 2020.
+
+\bibitem{liu2024lost}
+N.~F.~Liu, K.~Lin, J.~Hewitt, A.~Paranjape, M.~Bevilacqua, F.~Petroni, and P.~Liang.
+Lost in the middle: How language models use long contexts.
+\textit{Transactions of the Association for Computational Linguistics}, 12:157--173, 2024.
+doi:10.1162/tacl\_a\_00638.
+
+\bibitem{lloyd1982kmeans}
+S.~Lloyd.
+Least squares quantization in PCM.
+\textit{IEEE Transactions on Information Theory}, 28(2):129--137, 1982.
+doi:10.1109/TIT.1982.1056489.
+
+\bibitem{lorenz1905gini}
+M.~O.~Lorenz.
+Methods of measuring the concentration of wealth.
+\textit{Publications of the American Statistical Association}, 9(70):209--219, 1905.
+doi:10.2307/2276207.
+
+\bibitem{maharana2024locomo}
+A.~Maharana, D.-H.~Lee, S.~Tulyakov, M.~Bansal, F.~Barbieri, and Y.~Fang.
+Evaluating very long-term conversational memory of LLM agents.
+\textit{Proceedings of the 62nd Annual Meeting of the Association for Computational
+Linguistics (ACL)}, pages 13851--13870, 2024. doi:10.18653/v1/2024.acl-long.747.
+
+\bibitem{malkov2020hnsw}
+Y.~A.~Malkov and D.~A.~Yashunin.
+Efficient and robust approximate nearest neighbor search using hierarchical navigable small
+world graphs.
+\textit{IEEE Transactions on Pattern Analysis and Machine Intelligence}, 42(4):824--836,
+2020. doi:10.1109/TPAMI.2018.2889473.
+
+\bibitem{nguyen2016msmarco}
+T.~Nguyen, M.~Rosenberg, X.~Song, J.~Gao, S.~Tiwary, R.~Majumder, and L.~Deng.
+MS MARCO: A human generated machine reading comprehension dataset.
+\textit{Workshop on Cognitive Computation (CoCo@NIPS)}, 2016. arXiv:1611.09268.
+
+\bibitem{page1954cusum}
+E.~S.~Page.
+Continuous inspection schemes.
+\textit{Biometrika}, 41(1/2):100--115, 1954. doi:10.1093/biomet/41.1-2.100.
+
+\bibitem{reimers2019sbert}
+N.~Reimers and I.~Gurevych.
+Sentence-BERT: Sentence embeddings using siamese BERT-networks.
+\textit{Proceedings of the 2019 Conference on Empirical Methods in Natural Language
+Processing (EMNLP-IJCNLP)}, pages 3982--3992, 2019. doi:10.18653/v1/D19-1410.
+
+\bibitem{shi2023distracted}
+F.~Shi, X.~Chen, K.~Misra, N.~Scales, D.~Dohan, E.~H.~Chi, N.~Schärli, and D.~Zhou.
+Large language models can be easily distracted by irrelevant context.
+\textit{Proceedings of the 40th International Conference on Machine Learning (ICML)},
+PMLR 202:31210--31227, 2023.
+
+\bibitem{subramanya2019diskann}
+S.~J.~Subramanya, F.~Devvrit, H.~V.~Simhadri, R.~Krishnaswamy, and R.~Kadekodi.
+DiskANN: Fast accurate billion-point nearest neighbor search on a single node.
+\textit{Advances in Neural Information Processing Systems (NeurIPS)}, 32, 2019.
+
+\bibitem{chen2023memwalker}
+H.~Chen, R.~Pasunuru, J.~Weston, and A.~Celikyilmaz.
+Walking down the memory maze: Beyond context limit through interactive reading.
+arXiv:2310.05029, 2023. doi:10.48550/arXiv.2310.05029.
+
+\end{thebibliography}
+
+\end{document}

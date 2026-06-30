@@ -78,6 +78,37 @@ class RMSQLiteBackend(RMStorageBackend):
         embs = np.array([np.frombuffer(r["embedding"], dtype=np.float32) for r in rows])
         return ids, embs
 
+    def get_embeddings_for(self, item_ids: List[str]) -> tuple:
+        """Cold-tier batch fetch: load embeddings ONLY for the given item_ids.
+
+        This is the hot-path primitive for tiered retrieval. The query path
+        probes centroids in RAM, collects candidate item_ids, then fetches
+        only those embeddings from cold storage for reranking.
+
+        SQLite caps host params (~32k); chunk to stay safe.
+        Returns (ids, embeddings_matrix) preserving caller-relevant order.
+        """
+        if not item_ids:
+            return [], np.empty((0, 0), dtype=np.float32)
+
+        CHUNK = 900
+        found: Dict[str, np.ndarray] = {}
+        for start in range(0, len(item_ids), CHUNK):
+            chunk = item_ids[start:start + CHUNK]
+            placeholders = ",".join("?" * len(chunk))
+            rows = self.conn.execute(
+                f"SELECT id, embedding FROM rm_items WHERE id IN ({placeholders})",
+                chunk,
+            ).fetchall()
+            for r in rows:
+                found[r["id"]] = np.frombuffer(r["embedding"], dtype=np.float32)
+
+        ids = [iid for iid in item_ids if iid in found]
+        if not ids:
+            return [], np.empty((0, 0), dtype=np.float32)
+        embs = np.array([found[iid] for iid in ids], dtype=np.float32)
+        return ids, embs
+
     def item_count(self) -> int:
         row = self.conn.execute("SELECT COUNT(*) as cnt FROM rm_items").fetchone()
         return row["cnt"]

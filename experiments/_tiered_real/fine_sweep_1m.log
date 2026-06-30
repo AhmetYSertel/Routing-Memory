@@ -1,0 +1,20 @@
+[hw] AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD | 31.6GB RAM | disk=NVMe SSD (KIOXIA EXCERIA PRO, drive C)
+[fine-sweep] N=1000000 Kc=88 Kf=7810 p_coarse=Kc(88) p_fine sweep=[32, 64, 128, 256] (default 32) queries=500
+[p_fine=32] recall@10=0.734 cands=4784 p50=44.8ms
+[p_fine=64] recall@10=0.764 cands=9325 p50=86.1ms
+[p_fine=128] recall@10=0.802 cands=18143 p50=168.1ms
+[p_fine=256] recall@10=0.822 cands=35265 p50=342.7ms
+
+================================================================================
+p_fine sweep (p_coarse=Kc fixed) — locating the recall lever  (N=1000000)
+--------------------------------------------------------------------------------
+  p_fine  recall@10    cands   p50 ms   p95 ms
+--------------------------------------------------------------------------------
+    flat       0.82    58932    517.3    710.0   <- ceiling
+      32      0.734     4784     44.8     56.3
+      64      0.764     9325     86.1    102.9
+     128      0.802    18143    168.1    195.0
+     256      0.822    35265    342.7    405.2
+================================================================================
+
+[done] wrote C:\Users\Ahmet\Desktop\Routing-Memory-paper\experiments\_tiered_real\results_fine_sweep_msmarco_1000000.json
