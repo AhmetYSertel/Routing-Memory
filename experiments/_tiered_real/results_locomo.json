@@ -1,0 +1,49 @@
+[
+  {
+    "meta": {
+      "dataset": "locomo",
+      "scale": 5882,
+      "dim": 384,
+      "K": 154,
+      "n_probes": 8,
+      "top_k": 10,
+      "n_queries": 1877,
+      "fit_sec": 4.8
+    },
+    "results": [
+      {
+        "system": "dense",
+        "rss_delta_mb": 8.8,
+        "recall@10": 0.0751,
+        "p50_us": 49.3,
+        "p95_us": 105.2,
+        "p99_us": 217.1,
+        "mean_us": 64.3,
+        "qps": 15552.0
+      },
+      {
+        "system": "ram_rm",
+        "rss_delta_mb": 12.2,
+        "recall@10": 0.0709,
+        "p50_us": 329.1,
+        "p95_us": 489.2,
+        "p99_us": 808.3,
+        "mean_us": 349.6,
+        "qps": 2860.0
+      },
+      {
+        "system": "tiered_rm",
+        "rss_delta_mb": 1.9,
+        "recall@10": 0.0709,
+        "p50_us": 1181.1,
+        "p95_us": 1959.3,
+        "p99_us": 2743.0,
+        "mean_us": 1274.5,
+        "qps": 785.0,
+        "fetch_p50_us": 1092.5,
+        "fetch_p95_us": 1815.8,
+        "mean_candidates": 345.0
+      }
+    ]
+  }
+]

@@ -1,0 +1,50 @@
+{
+  "experiment": "mmap_vs_sqlite_fetch_latency",
+  "hardware": {
+    "cpu": "AMD Ryzen 7 9800X3D (8C/8T)",
+    "machine": "AMD64",
+    "os": "Windows 11",
+    "ram_gb": 31.6,
+    "python": "3.12.10",
+    "numpy": "2.4.3",
+    "disk": "NVMe SSD (KIOXIA EXCERIA PRO, 932GB, drive C)"
+  },
+  "meta": {
+    "dataset": "msmarco",
+    "scale": 300000,
+    "dim": 384,
+    "K": 1096,
+    "n_probes": 55,
+    "top_k": 10,
+    "n_queries": 2000,
+    "fit_sec": 8.9
+  },
+  "seed": 42,
+  "n_warmup": 100,
+  "results": [
+    {
+      "backend": "sqlite",
+      "rss_delta_mb": 25.5,
+      "recall@10": 0.8885,
+      "fetch_p50_us": 136279.1,
+      "fetch_p95_us": 194418.8,
+      "fetch_mean_us": 138969.9,
+      "query_p50_us": 139172.1,
+      "query_p95_us": 198646.4,
+      "mean_candidates": 19487.0,
+      "n_test": 2000
+    },
+    {
+      "backend": "mmap",
+      "rss_delta_mb": 24.1,
+      "recall@10": 0.8885,
+      "fetch_p50_us": 8147.0,
+      "fetch_p95_us": 11921.2,
+      "fetch_mean_us": 8356.8,
+      "query_p50_us": 10845.9,
+      "query_p95_us": 15873.2,
+      "mean_candidates": 19487.0,
+      "n_test": 2000
+    }
+  ]
+}

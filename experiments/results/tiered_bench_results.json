@@ -1,0 +1,35 @@
+[
+  {
+    "system": "dense",
+    "rss_delta_mb": 77.6,
+    "recall@5": 1.0,
+    "p50_us": 10599.3,
+    "p95_us": 11362.1,
+    "p99_us": 12889.8,
+    "mean_us": 10622.4,
+    "qps": 94.0
+  },
+  {
+    "system": "ram_rm",
+    "rss_delta_mb": 111.8,
+    "recall@5": 1.0,
+    "p50_us": 1313.4,
+    "p95_us": 3061.3,
+    "p99_us": 3441.3,
+    "mean_us": 1665.6,
+    "qps": 600.0
+  },
+  {
+    "system": "tiered_rm",
+    "rss_delta_mb": 5.4,
+    "recall@5": 1.0,
+    "p50_us": 3743.6,
+    "p95_us": 9561.1,
+    "p99_us": 11692.6,
+    "mean_us": 4923.4,
+    "qps": 203.0,
+    "fetch_p50_us": 3288.6,
+    "fetch_p95_us": 8817.8,
+    "mean_candidates": 596.0
+  }
+]

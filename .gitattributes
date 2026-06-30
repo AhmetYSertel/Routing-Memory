@@ -1,0 +1,10 @@
+# Normalize line endings: text files stored as LF in the repo.
+* text=auto eol=lf
+
+# Binary assets — never touch line endings.
+*.png binary
+*.pdf binary
+*.npy binary
+*.npz binary
+*.db binary
+*.f32 binary

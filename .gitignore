@@ -1,0 +1,76 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+*.egg-info/
+*.egg
+dist/
+build/
+*.whl
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Environment
+.env
+
+# Sentence-transformer model cache
+.cache/
+
+# Pytest
+.pytest_cache/
+
+# Coverage
+htmlcov/
+.coverage
+coverage.xml
+
+# Archives / distribution snapshots
+*.tar.gz
+*.zip
+
+# LaTeX build artifacts
+*.aux
+*.out
+*.toc
+*.synctex.gz
+*.fls
+*.fdb_latexmk
+*.bbl
+*.blg
+# (paper_en/main.log etc. — *.log is covered below; we keep experiment *.log explicitly)
+
+# PDF page renders / scratch images
+paper_*/p[0-9]*.png
+paper_*/pg[0-9]*.png
+
+# -----------------------------------------------------------------------------
+# Large, regenerable experiment data & per-scale state (multi-GB).
+# Kept locally for fast re-runs; never committed. Regenerate with the
+# experiments/ scripts (real_data.py, tiered_real_bench.py, ...).
+# -----------------------------------------------------------------------------
+
+# Raw embeddings / corpora (passages.npy, queries.npy, locomo10.json, ...)
+experiments/_real_data/
+
+# Per-scale tiered state dirs (cold.db, cold.f32, *.npz, centroids.npy,
+# assign.json, meta.json). Subdirectories only — top-level result JSONs,
+# logs, SUMMARY.md and tables.tex inside _tiered_real/ are kept.
+experiments/_tiered_real/*/
+
+# Scratch tiered benchmark data
+experiments/_tiered_data/

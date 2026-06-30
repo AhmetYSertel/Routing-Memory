@@ -1,0 +1,186 @@
+[
+  {
+    "meta": {
+      "dataset": "msmarco",
+      "scale": 100000,
+      "dim": 384,
+      "K": 633,
+      "n_probes": 32,
+      "top_k": 10,
+      "n_queries": 2000,
+      "fit_sec": 5.5
+    },
+    "results": [
+      {
+        "system": "flat",
+        "rss_delta_mb": 10.9,
+        "recall@10": 0.922,
+        "p50_us": 37517.2,
+        "p95_us": 57512.3,
+        "p99_us": 65920.4,
+        "mean_us": 39063.4,
+        "qps": 26.0,
+        "fetch_p50_us": 36544.3,
+        "fetch_p95_us": 56095.6,
+        "mean_candidates": 6520.0,
+        "K": 633,
+        "n_probes": 32
+      },
+      {
+        "system": "hier",
+        "rss_delta_mb": 10.5,
+        "recall@10": 0.882,
+        "p50_us": 24425.8,
+        "p95_us": 27580.6,
+        "p99_us": 30069.7,
+        "mean_us": 24631.2,
+        "qps": 41.0,
+        "fetch_p50_us": 23652.8,
+        "fetch_p95_us": 26625.0,
+        "mean_candidates": 4217.0,
+        "Kc": 28,
+        "Kf": 783,
+        "p_coarse": 8,
+        "p_fine": 32
+      }
+    ]
+  },
+  {
+    "meta": {
+      "dataset": "msmarco",
+      "scale": 300000,
+      "dim": 384,
+      "K": 1096,
+      "n_probes": 55,
+      "top_k": 10,
+      "n_queries": 2000,
+      "fit_sec": 8.9
+    },
+    "results": [
+      {
+        "system": "flat",
+        "rss_delta_mb": 28.3,
+        "recall@10": 0.886,
+        "p50_us": 138903.8,
+        "p95_us": 201329.4,
+        "p99_us": 232614.0,
+        "mean_us": 142093.6,
+        "qps": 7.0,
+        "fetch_p50_us": 135715.8,
+        "fetch_p95_us": 197059.4,
+        "mean_candidates": 19271.0,
+        "K": 1096,
+        "n_probes": 55
+      },
+      {
+        "system": "hier",
+        "rss_delta_mb": 27.9,
+        "recall@10": 0.826,
+        "p50_us": 34347.2,
+        "p95_us": 39706.1,
+        "p99_us": 44205.0,
+        "mean_us": 34609.6,
+        "qps": 29.0,
+        "fetch_p50_us": 33545.0,
+        "fetch_p95_us": 38826.6,
+        "mean_candidates": 4429.0,
+        "Kc": 48,
+        "Kf": 2344,
+        "p_coarse": 12,
+        "p_fine": 32
+      }
+    ]
+  },
+  {
+    "meta": {
+      "dataset": "msmarco",
+      "scale": 500000,
+      "dim": 384,
+      "K": 1415,
+      "n_probes": 71,
+      "top_k": 10,
+      "n_queries": 2000,
+      "fit_sec": 12.8
+    },
+    "results": [
+      {
+        "system": "flat",
+        "rss_delta_mb": 44.8,
+        "recall@10": 0.858,
+        "p50_us": 245398.3,
+        "p95_us": 342759.9,
+        "p99_us": 382676.0,
+        "mean_us": 251744.5,
+        "qps": 4.0,
+        "fetch_p50_us": 240629.2,
+        "fetch_p95_us": 334824.7,
+        "mean_candidates": 30971.0,
+        "K": 1415,
+        "n_probes": 71
+      },
+      {
+        "system": "hier",
+        "rss_delta_mb": 45.1,
+        "recall@10": 0.774,
+        "p50_us": 39764.2,
+        "p95_us": 48079.9,
+        "p99_us": 53672.2,
+        "mean_us": 40273.8,
+        "qps": 25.0,
+        "fetch_p50_us": 38810.7,
+        "fetch_p95_us": 47026.8,
+        "mean_candidates": 4570.0,
+        "Kc": 63,
+        "Kf": 3906,
+        "p_coarse": 16,
+        "p_fine": 32
+      }
+    ]
+  },
+  {
+    "meta": {
+      "dataset": "msmarco",
+      "scale": 1000000,
+      "dim": 384,
+      "K": 2000,
+      "n_probes": 100,
+      "top_k": 10,
+      "n_queries": 2000,
+      "fit_sec": 21.9
+    },
+    "results": [
+      {
+        "system": "flat",
+        "rss_delta_mb": 85.3,
+        "recall@10": 0.82,
+        "p50_us": 517340.9,
+        "p95_us": 710008.0,
+        "p99_us": 790176.8,
+        "mean_us": 531907.6,
+        "qps": 2.0,
+        "fetch_p50_us": 507650.4,
+        "fetch_p95_us": 697155.7,
+        "mean_candidates": 58932.0,
+        "K": 2000,
+        "n_probes": 100
+      },
+      {
+        "system": "hier",
+        "rss_delta_mb": 87.3,
+        "recall@10": 0.734,
+        "p50_us": 46255.5,
+        "p95_us": 61369.5,
+        "p99_us": 72437.5,
+        "mean_us": 47638.9,
+        "qps": 21.0,
+        "fetch_p50_us": 45044.3,
+        "fetch_p95_us": 59638.7,
+        "mean_candidates": 4809.0,
+        "Kc": 88,
+        "Kf": 7810,
+        "p_coarse": 22,
+        "p_fine": 32
+      }
+    ]
+  }
+]

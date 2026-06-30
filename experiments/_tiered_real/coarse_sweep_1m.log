@@ -1,0 +1,21 @@
+[hw] AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD | 31.6GB RAM | disk=NVMe SSD (KIOXIA EXCERIA PRO, drive C) | py3.12.10 np2.4.3
+[setup] msmarco N=1000000 Kc=88 Kf=7810 p_fine=32 default p_coarse=22 sweep=[22, 44, 88] queries=500 warmup=100 seed=42
+[p_coarse=22 (default, anchors to 0.734)] recall@10=0.734 cands=4809 p50=43.8ms
+[p_coarse=44] recall@10=0.734 cands=4792 p50=43.9ms
+[p_coarse=88] recall@10=0.734 cands=4784 p50=44.9ms
+
+================================================================================
+Coarse-probe sweep — closing the hier recall gap   (msmarco N=1000000)
+--------------------------------------------------------------------------------
+routing      p_coarse  recall@10    cands   p50 ms   p95 ms
+--------------------------------------------------------------------------------
+flat (ref)          -       0.82    58932    517.3    710.0
+hier               22      0.734     4809     43.8     56.0
+hier               44      0.734     4792     43.9     56.3
+hier               88      0.734     4784     44.9     56.7
+--------------------------------------------------------------------------------
+recall 0.734 (p_coarse=22) -> 0.734 (p_coarse=88)  |  flat ceiling 0.82  |  candidates 4809->4784 (flat=58932)
+gap to flat: 0.086 -> 0.086  (0% of the gap closed)
+================================================================================
+
+[done] wrote C:\Users\Ahmet\Desktop\Routing-Memory-paper\experiments\_tiered_real\results_coarse_sweep_msmarco_1000000.json
